@@ -8,7 +8,7 @@ Run with:
 from app.nodes.classify_query import classify_query
 
 TEST_QUERIES = [
-    "What does Table 3 show about recall scores?",              # expect: specific_ref
+    "If a Home Credit customer disputes a digital-loan transaction, which disclosures and complaint channels should have been made available?",              # expect: specific_ref
     "Explain how attention mechanisms work in transformers",     # expect: conceptual
     "How does the method in Section 2 relate to the results in Section 4?",  # expect: multi_hop
 ]
