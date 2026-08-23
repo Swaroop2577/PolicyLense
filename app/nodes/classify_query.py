@@ -29,6 +29,15 @@ Classify the user query into exactly one of:
 - conceptual    : asks to explain, summarize, or compare an idea or concept
 - multi_hop     : the full answer requires connecting information from multiple parts of the document
 
+IMPORTANT DISTINCTION: A query can sound concrete and specific without naming an
+actual entity. "What disclosures and complaint channels apply to X" is NOT
+specific_ref just because it asks about concrete-sounding categories - it is
+multi_hop if answering it fully requires pulling from multiple distinct sections
+or documents (e.g. disclosure rules AND complaint procedures live in different
+places). Only classify as specific_ref if the query names a specific section,
+table, figure, contact, or defined term that can be answered from ONE localized
+part of the document.
+
 Be decisive. Do not hedge."""),
     ("human", "{query}"),
 ])
