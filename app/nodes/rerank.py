@@ -28,10 +28,11 @@ def rerank(query: str, chunks: list[Document]) -> list[Document]:
     """
     Scores each chunk against the query, normalizes via sigmoid, returns top-k.
     """
-    pairs = [(query, chunk.page_content) for chunk in chunks]
+    working = [chunk.model_copy(deep=True) for chunk in chunks ]
+    pairs = [(query, chunk.page_content) for chunk in working]
     raw_scores = _cross_encoder.predict(pairs)
 
-    ranked = sorted(zip(chunks, raw_scores), key=lambda pair: pair[1], reverse=True)
+    ranked = sorted(zip(working , raw_scores), key=lambda pair: pair[1], reverse=True)
     top_chunks = ranked[:RERANK_TOP_K]
 
     for chunk, raw_score in top_chunks:
@@ -39,7 +40,7 @@ def rerank(query: str, chunks: list[Document]) -> list[Document]:
 
     return [chunk for chunk, _ in top_chunks]
 
-# Zipping keeps each chunk permanently paired with its score through the sort — 
+# Zipping keeps each chunk permanently paired with its score through the sort 
 # there's no risk of the two lists drifting out of alignment,
 
 # key=lambda pair: pair[1]: By default, Python wouldn't know how to sort a tuple that contains a complex Document object. 
@@ -57,9 +58,9 @@ def rerank_node(state: GraphState) -> GraphState:
     """
     chunks = state["retrieved_chunks"]
 
-    already_reranked = bool(chunks) and chunks[0].metadata.get("reranked_for_multihop") is True
+    
 
-    if already_reranked:
+    if state["query_type"]=="multi_hop":
         print(f"[rerank_node] chunks already reranked upstream, skipping")
         reranked = chunks
     else:

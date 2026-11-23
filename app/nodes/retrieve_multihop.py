@@ -65,8 +65,7 @@ def retrieve_multihop(query: str) -> list[Document]:
     results_by_subquery = parallel_retrieval.invoke({})
 
     chunks = [doc for docs in results_by_subquery.values() for doc in docs]
-    for chunk in chunks:
-        chunk.metadata["reranked_for_multihop"] = True  # explicit, unambiguous marker
+      # explicit, unambiguous marker
 
     return chunks
 
