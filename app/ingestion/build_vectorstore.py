@@ -8,7 +8,7 @@ This is a ONE-OFF SCRIPT - you run it once (or whenever your PDFs change),
 not on every query. The retrieval nodes (built later) just open the
 already-built index from disk.
 """
-
+from langchain_core.documents import Document
 from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
 
@@ -24,14 +24,17 @@ from app.config import BM25_INDEX_PATH
 
 load_dotenv()
 
-
-def build_vectorstore() -> Chroma:
-    """
-    Runs the full ingestion pipeline: load -> chunk -> embed -> persist.
-    Returns the Chroma vectorstore instance (also saved to disk at CHROMA_DIR).
-    """
+def load_and_chunk() -> list[Document]:
+ 
     pages = load_pdfs()
     chunks = chunk_documents(pages)
+
+    return chunks
+
+
+
+def build_vectorstore(chunks: list[Document]) -> Chroma:
+   
 
     embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
 
@@ -64,14 +67,8 @@ def load_vectorstore() -> Chroma:
 
 
 
-def build_bm25_index() -> BM25Retriever:
-    """
-    Builds a BM25 retriever from the same chunks used for Chroma, and
-    pickles it to disk. Run once during ingestion, not per-query -
-    BM25Retriever has no native persistence, so this is the workaround.
-    """
-    pages = load_pdfs()
-    chunks = chunk_documents(pages)
+def build_bm25_index(chunks: list[Document]) -> BM25Retriever:
+    
 
     bm25 = BM25Retriever.from_documents(chunks)
 
@@ -92,8 +89,11 @@ def load_bm25_index() -> BM25Retriever:
 
 
 if __name__ == "__main__":
-    vectorstore = build_vectorstore()
-    build_bm25_index()
+
+    chunks = load_and_chunk()
+
+    vectorstore = build_vectorstore(chunks)
+    build_bm25_index(chunks)
 
     # quick sanity check - run one similarity search right after building
     results = vectorstore.similarity_search("What is the main topic of this document?", k=2)

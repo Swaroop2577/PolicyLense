@@ -3,12 +3,14 @@
 Run with:
     python -m tests.test_confidence_gate
 
-Tests both branches: a query that SHOULD pass the gate (relevant to your
-PDFs) and one that SHOULD fail it (nonsense/off-topic), to confirm
-routing actually branches both ways, not just one.
+Tests the confidence gate for:
+1. Specific reference queries that should generate an answer.
+2. Irrelevant queries that should abstain.
+3. Multi-Hop queries using the average of subquery top scores.
 """
 
 from app.nodes.retrieve_direct import retrieve_direct
+from app.nodes.retrieve_multihop import retrieve_multihop
 from app.nodes.rerank import rerank
 from app.nodes.confidence_gate import route_by_confidence, abstain_node
 from app.state import GraphState
@@ -17,46 +19,72 @@ from app.state import GraphState
 TEST_CASES = [
     (
         "What is the process for filing a customer grievance?",
-        "expected: generate"
+        "specific_ref",
+        "expected: generate",
     ),
     (
         "What is the capital of France and how many moons does Jupiter have?",
-        "expected: abstain"
+        "specific_ref",
+        "expected: abstain",
+    ),
+    (
+        "How do KYC requirements and customer grievance redressal work together?",
+        "multi_hop",
+        "expected: check actual result",
     ),
 ]
 
 
 if __name__ == "__main__":
 
-    for query, expectation in TEST_CASES:
+    for query, query_type, expectation in TEST_CASES:
 
-        # Retrieve candidate documents
-        candidates = retrieve_direct(query)
+        print(f"\nQuery: {query}")
+        print(f"Query type: {query_type}")
 
-        # Rerank returns two separate lists:
-        # 1. Reranked documents
-        # 2. Their corresponding scores
-        reranked_chunks, rerank_scores = rerank(query, candidates)
+        if query_type == "multi_hop":
 
-        # Build the state expected by the confidence gate
+            # Multi-Hop retrieval already performs retrieval and reranking
+            chunks, rerank_scores, subquery_top_scores = retrieve_multihop(query)
+
+        else:
+
+            # Specific reference: retrieve first, then rerank
+            candidates = retrieve_direct(query)
+            chunks, rerank_scores = rerank(query, candidates)
+            subquery_top_scores = []
+
+        # Construct the state expected by the confidence gate
         state: GraphState = {
             "query": query,
-            "query_type": "specific_ref",
-            "reranked_chunks": reranked_chunks,
+            "query_type": query_type,
+            "retrieved_chunks": chunks,
+            "reranked_chunks": chunks,
             "rerank_scores": rerank_scores,
+            "subquery_top_scores": subquery_top_scores,
         }
+
+        # Calculate the confidence value used by the gate
+        if query_type == "multi_hop":
+            confidence = (
+                sum(subquery_top_scores) / len(subquery_top_scores)
+                if subquery_top_scores else None
+            )
+        else:
+            confidence = rerank_scores[0] if rerank_scores else None
 
         # Decide whether to generate or abstain
         decision = route_by_confidence(state)
 
-        top_score = rerank_scores[0] if rerank_scores else None
-
-        print(f"Query: {query}")
-        print(f"  top_score: {top_score}")
-        print(f"  routed to: {decision}  ({expectation})")
+        print(f"  Retrieved chunks: {len(chunks)}")
+        print(f"  Rerank scores: {rerank_scores}")
+        print(f"  Subquery top scores: {subquery_top_scores}")
+        print(f"  Confidence used: {confidence}")
+        print(f"  Routed to: {decision}")
+        print(f"  {expectation}")
 
         if decision == "abstain":
             result_state = abstain_node(state)
-            print(f"  abstain message: {result_state['answer']}")
+            print(f"  Abstain message: {result_state['answer']}")
 
-        print()
+        print("-" * 60)

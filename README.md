@@ -85,11 +85,34 @@ Every query is classified into one of three types before any retrieval happens:
 
 **Multi-hop retrieval** decomposes a compound question into 2–4 independent sub-questions, retrieves for each one in parallel, and — critically — **reranks each sub-query's results independently** before merging. Reranking the combined pool in one pass would let one sub-topic's chunks (whichever the compound query's phrasing happens to favor) crowd out another sub-topic entirely, silently dropping half the answer.
 
+
 ### Reranking
-All three retrieval paths converge on a cross-encoder reranker (`ms-marco-MiniLM-L-6-v2`), which scores every `(query, chunk)` pair on one consistent scale — something raw BM25/dense scores can't do, since they're produced by different math and aren't directly comparable. Scores are sigmoid-normalized so the confidence threshold stays meaningful regardless of which cross-encoder model is in use.
+
+All three retrieval paths converge on a cross-encoder reranker (`ms-marco-MiniLM-L-6-v2`), which scores every `(query, chunk)` pair for relevance. Unlike BM25 and dense retrieval scores, which come from different scoring systems, cross-encoder scores provide a common relevance signal for ranking the retrieved candidates.
+
+Raw cross-encoder scores are transformed using a sigmoid function to place them between 0 and 1. These values are used as heuristic relevance scores, not calibrated probabilities. The reranker sorts candidates by score and retains the top-k chunks.
+
+For Multi-Hop retrieval, each sub-query is reranked independently before its results are merged. This preserves relevant chunks from different parts of the compound question.
 
 ### Confidence gating
-Before generation, the top reranked score is checked against a threshold. If nothing retrieved is confidently relevant, the pipeline **abstains** with a clear message rather than letting the LLM guess — critical for a policy bot, where a wrong answer about compliance or KYC rules is worse than no answer.
+
+Before generation, the pipeline checks retrieval confidence against a configurable threshold:
+
+- **Direct and HyDE queries (`specific_ref` and `conceptual`)** use the top reranked chunk's score (`rerank_scores[0]`).
+- **Multi-Hop queries** use the average of the top reranking scores from all sub-queries (`subquery_top_scores`).
+
+For Multi-Hop queries, the confidence calculation is:
+
+\[
+C_{\text{multi-hop}} = \frac{1}{n}\sum_{i=1}^{n}s_i
+\]
+
+where \(s_i\) is the highest reranking score for sub-query \(i\), and \(n\) is the number of sub-queries.
+
+If the required scores are missing, or the resulting confidence falls below the configured threshold, the pipeline abstains instead of generating an answer.
+
+The sigmoid-transformed scores and their average are heuristic routing signals, not calibrated probabilities. In particular, averaging allows strong sub-query scores to offset weaker ones, so passing the confidence gate does not guarantee that every sub-question has sufficient supporting context.
+
 
 ### Grounding verification
 Every generated answer is independently re-checked by a second LLM pass that verifies each claim is actually supported by the retrieved context — not the same call that generated the answer marking its own homework, but a separate, adversarial "strict fact-checker" pass. Answers that fail this check are still shown, but with an explicit warning attached.
