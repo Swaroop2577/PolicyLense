@@ -26,7 +26,19 @@ def _format_context(chunks: list[Document]) -> str:
         for i, chunk in enumerate(chunks)
     )
 
-
+def _build_citation_map(chunks: list[Document]) -> list[dict]:
+    """
+    Maps each citation number to its original document metadata.
+    Citation numbering must match _format_context().
+    """
+    return [
+        {
+            "id": i + 1,
+            "source_file": chunk.metadata.get("source_file"),
+            "page": chunk.metadata.get("page"),
+        }
+        for i, chunk in enumerate(chunks)
+    ]
 
 _llm = ChatGroq(
     model=GENERATION_MODEL,
@@ -65,7 +77,14 @@ def generate_answer(query: str, chunks: list[Document]) -> str:
 
 def generate_node(state: GraphState) -> GraphState:
     answer = generate_answer(state["query"], state["reranked_chunks"])
-    return {**state, "answer": answer, "grounded": None}
+
+    citations = _build_citation_map(state["reranked_chunks"])
+
+    return {**state, 
+            "answer": answer,
+            "grounded": None,
+            "citations": citations
+            }
 
 """
 Why "grounded": None here

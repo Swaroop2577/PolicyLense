@@ -39,6 +39,8 @@ class GraphState(TypedDict):
     # ── generate.py / grounding_check.py (added later) ──────
     answer: Optional[str]
     grounded: Optional[bool]
+    citations: Optional[list[dict]]
+
 
      # ── confidence_gate.py / grounding_check.py ────────────────
     # explicitly records WHICH terminal path the query took, so

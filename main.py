@@ -13,6 +13,13 @@ def ask(query: str) -> str:
     result = app.invoke({"query": query})
     return result["answer"]
 
+def ask_with_sources(query: str) -> dict:
+    result = app.invoke({"query": query})
+
+    return {
+        "answer": result["answer"],
+        "citations": result.get("citations", []),
+    }
 
 if __name__ == "__main__":
     test_queries = [
