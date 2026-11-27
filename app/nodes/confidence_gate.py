@@ -18,11 +18,22 @@ def route_by_confidence(state: GraphState) -> str:
     LangGraph conditional-edge function. Returns the name of the next
     node based on the top reranked chunk's score.
     """
-    if not state["reranked_chunks"]:       #If retrieval genuinely found nothing (empty list), indexing [0] would crash
-        return "abstain"
+    if state["query_type"] == "multi_hop":
+        scores = state.get("subquery_top_scores") or []
 
-    top_score = state["reranked_chunks"][0].metadata.get("rerank_score", 0)
-    return "generate" if top_score >= CONFIDENCE_THRESHOLD else "abstain"
+
+        if not scores:       
+            return "abstain"
+
+        confidence = sum(scores)/len(scores)
+    else:
+        scores = state.get("rerank_scores") or []
+
+        if not scores:       
+            return "abstain"
+
+        confidence = scores[0]  
+    return "generate" if confidence >= CONFIDENCE_THRESHOLD else "abstain"
 
 
 # Notice route_by_confidence doesn't return GraphState and doesn't do {**state, ...} — it returns a plain string 
@@ -44,3 +55,4 @@ def abstain_node(state: GraphState) -> GraphState:
         "grounded": False,
         "path": "abstained_low_confidence",
     }
+

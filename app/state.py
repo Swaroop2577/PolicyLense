@@ -32,7 +32,10 @@ class GraphState(TypedDict):
 
     # ── rerank.py (added later) ─────────────────────────────
     reranked_chunks: Optional[list]
+    rerank_scores: Optional[list[float]]
+    subquery_top_scores: Optional[list[float]]
 
+    
     # ── generate.py / grounding_check.py (added later) ──────
     answer: Optional[str]
     grounded: Optional[bool]

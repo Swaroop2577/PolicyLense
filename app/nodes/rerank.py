@@ -24,21 +24,24 @@ def _sigmoid(x: float) -> float:
 _cross_encoder = CrossEncoder(CROSS_ENCODER_MODEL)
 
 
-def rerank(query: str, chunks: list[Document]) -> list[Document]:
+def rerank(query: str, chunks: list[Document]) -> tuple[list[Document],list[float]]:
     """
     Scores each chunk against the query, normalizes via sigmoid, returns top-k.
     """
-    working = [chunk.model_copy(deep=True) for chunk in chunks ]
-    pairs = [(query, chunk.page_content) for chunk in working]
+    if not chunks:
+        return [], []
+    
+    pairs = [(query, chunk.page_content) for chunk in chunks]
     raw_scores = _cross_encoder.predict(pairs)
 
-    ranked = sorted(zip(working , raw_scores), key=lambda pair: pair[1], reverse=True)
+    ranked = sorted(zip(chunks , raw_scores), key=lambda pair: pair[1], reverse=True)
     top_chunks = ranked[:RERANK_TOP_K]
 
-    for chunk, raw_score in top_chunks:
-        chunk.metadata["rerank_score"] = _sigmoid(float(raw_score))
+    reranked_chunks = [chunk for chunk, _ in top_chunks]
 
-    return [chunk for chunk, _ in top_chunks]
+    rerank_score = [_sigmoid(float(raw_score)) for _, raw_score in top_chunks]
+
+    return reranked_chunks, rerank_score
 
 # Zipping keeps each chunk permanently paired with its score through the sort 
 # there's no risk of the two lists drifting out of alignment,
@@ -56,17 +59,16 @@ def rerank_node(state: GraphState) -> GraphState:
     and re-running rerank() here would score against the wrong query
     (the original compound question, not each chunk's sub-query).
     """
-    chunks = state["retrieved_chunks"]
+    
 
     
 
     if state["query_type"]=="multi_hop":
         print(f"[rerank_node] chunks already reranked upstream, skipping")
-        reranked = chunks
-    else:
-        reranked = rerank(state["query"], chunks)
+        return state
+    reranked_chunks,rerank_scores = rerank(state["query"], state["retrieved_chunks"] or [])
 
-    return {**state, "reranked_chunks": reranked}
+    return {**state, "reranked_chunks": reranked_chunks, "rerank_scores": rerank_scores}
 
 
     

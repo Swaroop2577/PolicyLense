@@ -19,3 +19,4 @@ sentence-transformers
 pypdf
 streamlit
 ragas
+pytest

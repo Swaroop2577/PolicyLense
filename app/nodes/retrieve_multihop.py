@@ -55,7 +55,7 @@ _decompose_chain = _decompose_prompt | _llm
 
 
 
-def retrieve_multihop(query: str) -> list[Document]:
+def retrieve_multihop(query: str) -> tuple [list[Document], list[float], list[float]]:
     sub_queries = _decompose_chain.invoke({"query": query}).sub_queries
 
     parallel_retrieval = RunnableParallel(
@@ -64,10 +64,16 @@ def retrieve_multihop(query: str) -> list[Document]:
     )
     results_by_subquery = parallel_retrieval.invoke({})
 
-    chunks = [doc for docs in results_by_subquery.values() for doc in docs]
-      # explicit, unambiguous marker
+    all_chunks =[]
+    all_scores = []
+    subquery_top_scores = []
 
-    return chunks
+    for chunks,scores in results_by_subquery.values():
+        all_chunks.extend(chunks)
+        all_scores.extend(scores)
+      # explicit, unambiguous marker
+        subquery_top_scores.append(max(scores) if scores else 0.0)
+    return all_chunks, all_scores, subquery_top_scores
 
 # ---->----------------------RunnableParallel------------------
 # Dictionary Comprehension: {key: value for item in list}. It loops through the sub_queries using enumerate 
@@ -97,4 +103,10 @@ def retrieve_multihop(query: str) -> list[Document]:
 
 
 def retrieve_multihop_node(state: GraphState) -> GraphState:
-    return {**state, "retrieved_chunks": retrieve_multihop(state["query"])}
+    chunks, scores, subquery_top_scores = retrieve_multihop(state["query"])
+    return {
+        **state, "retrieved_chunks": chunks, 
+            "reranked_chunks": chunks, 
+            "rerank_scores": scores,
+            "subquery_top_scores": subquery_top_scores
+            }
