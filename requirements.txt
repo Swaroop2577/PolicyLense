@@ -20,3 +20,4 @@ pypdf
 streamlit
 ragas
 pytest
+fastapi
