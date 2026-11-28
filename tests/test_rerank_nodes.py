@@ -7,7 +7,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
-
+from app.nodes.confidence_gate import route_by_confidence
+from app.config import CONFIDENCE_THRESHOLD, MULTIHOP_CONFIDENCE_THRESHOLD
 
 _fake_retrieve_direct = types.ModuleType("app.nodes.retrieve_direct")
 _fake_retrieve_direct.retrieve_direct = MagicMock(name="retrieve_direct")
@@ -23,8 +24,7 @@ with patch("sentence_transformers.CrossEncoder") as mock_encoder, \
     from app.nodes import rerank as rerank_module
     from app.nodes import retrieve_multihop as multihop_module
 
-from app.nodes.confidence_gate import route_by_confidence
-from app.config import CONFIDENCE_THRESHOLD
+
 
 
 def make_documents():
@@ -265,7 +265,7 @@ def test_multihop_confidence_generates_for_high_average():
 
 def test_multihop_confidence_abstains_for_low_average():
 
-    low_score = max(0.0, CONFIDENCE_THRESHOLD - 0.1)
+    low_score = max(0.0, MULTIHOP_CONFIDENCE_THRESHOLD - 0.1)
 
     state = make_state(
         query_type="multi_hop",

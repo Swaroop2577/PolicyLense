@@ -8,9 +8,8 @@ actually found - critical for a policy bot where a wrong answer about
 compliance/KYC rules is worse than no answer.
 """
 
-from app.config import CONFIDENCE_THRESHOLD
+from app.config import CONFIDENCE_THRESHOLD, MULTIHOP_CONFIDENCE_THRESHOLD
 from app.state import GraphState
-
 
 
 def route_by_confidence(state: GraphState) -> str:
@@ -26,14 +25,16 @@ def route_by_confidence(state: GraphState) -> str:
             return "abstain"
 
         confidence = sum(scores)/len(scores)
+        threshold = MULTIHOP_CONFIDENCE_THRESHOLD
     else:
         scores = state.get("rerank_scores") or []
 
         if not scores:       
             return "abstain"
 
-        confidence = scores[0]  
-    return "generate" if confidence >= CONFIDENCE_THRESHOLD else "abstain"
+        confidence = scores[0]
+        threshold = MULTIHOP_CONFIDENCE_THRESHOLD  
+    return "generate" if confidence >= threshold else "abstain"
 
 
 # Notice route_by_confidence doesn't return GraphState and doesn't do {**state, ...} — it returns a plain string 
