@@ -71,7 +71,7 @@ function displayAnswer(data) {
        
         answerText.innerHTML = DOMPurify.sanitize(marked.parse(answer, { breaks: true }));
     } else {
-        e
+        
         answerText.textContent = answer;
     }
 
