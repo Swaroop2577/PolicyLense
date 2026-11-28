@@ -6,7 +6,7 @@ from app.nodes.rerank import rerank
 from app.ingestion.loader import load_pdfs
 
 
-QUERY = "What is the process for filing a customer grievance?"
+QUERY = "What documents and information are required for completing KYC of an individual customer?"
 
 
 # 1. Check query classification
@@ -43,9 +43,9 @@ for i, sq in enumerate(sub_queries):
     for j, chunk in enumerate(retrieved):
         print(f"\nCandidate {j + 1}")
         print("Source:", chunk.metadata.get("source_file"))
-        print("Page:", chunk.metadata.get("page"))
+        print("Page:", chunk.metadata.get("page_label"))
         print("Content:")
-        print(chunk.page_content[:500])
+        print(chunk.page_content)
         print("-" * 60)
 
     # Apply cross-encoder reranking
@@ -59,7 +59,7 @@ for i, sq in enumerate(sub_queries):
     ):
         print(f"\nChunk {j + 1} | Score: {score:.4f}")
         print("Source:", chunk.metadata.get("source_file"))
-        print("Page:", chunk.metadata.get("page"))
+        print("Page:", chunk.metadata.get("page_label"))
         print("Content:")
         print(chunk.page_content[:500])
         print("-" * 60)
@@ -76,7 +76,7 @@ print("Retrieved candidates:", len(retrieved))
 for i, chunk in enumerate(retrieved):
     print(f"\nCandidate {i + 1}")
     print("Source:", chunk.metadata.get("source_file"))
-    print("Page:", chunk.metadata.get("page"))
+    print("Page:", chunk.metadata.get("page_label"))
     print("Content:")
     print(chunk.page_content)
     print("-" * 80)
@@ -91,11 +91,32 @@ for i, (chunk, score) in enumerate(
 ):
     print(f"\nChunk {i + 1} | Score: {score:.4f}")
     print("Source:", chunk.metadata.get("source_file"))
-    print("Page:", chunk.metadata.get("page"))
+    print("Page:", chunk.metadata.get("page_label"))
     print("\nFull content:")
     print(chunk.page_content)
     print("-" * 80)
 
+# 4.1 Focused retrieval tests (before reranking)
+
+focused_queries = [
+    "What documents are required for individual customer due diligence under paragraph 16?",
+    "What documents are considered Officially Valid Documents (OVDs) under RBI KYC directions?"
+]
+
+print("\n========== FOCUSED RETRIEVAL TESTS ==========")
+
+for query in focused_queries:
+    print(f"\nQUERY: {query}")
+
+    candidates = retrieve_direct(query)
+
+    for i, chunk in enumerate(candidates, start=1):
+        print(f"\n--- Candidate {i} ---")
+        print("Source:", chunk.metadata.get("source_file"))
+        print("Page:", chunk.metadata.get("page_label"))
+        print("Chunk ID:", chunk.metadata.get("chunk_id"))
+        print(chunk.page_content)
+        print("-" * 60)
 
 # 5. Inspect the complete Grievance Redressal Policy pages
 documents = load_pdfs()

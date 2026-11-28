@@ -62,45 +62,6 @@ def retrieve_multihop(query: str) -> tuple [list[Document], list[float], list[fl
     for i, sq in enumerate(sub_queries, start=1):
         print(f"Subquery {i}: {sq}")
 
-    def retrieve_and_rerank(subquery: str):
-        # Stage 1: Hybrid retrieval
-        retrieved_chunks = retrieve_direct(subquery)
-
-        print(f"\n========== BEFORE RERANKING ==========")
-        print(f"Subquery: {subquery}")
-        print(f"Retrieved chunks: {len(retrieved_chunks)}")
-
-        for i, chunk in enumerate(retrieved_chunks, start=1):
-            source = chunk.metadata.get("source_file", "Unknown source")
-            page = chunk.metadata.get("page", "Unknown page")
-            preview = chunk.page_content[:180].replace("\n", " ")
-
-            print(
-                f"[{i}] Source: {source} | Page: {page}\n"
-                f"    Content: {preview}"
-            )
-
-        # Stage 2: Cross-encoder reranking
-        reranked_chunks, scores = rerank(subquery, retrieved_chunks)
-
-        print(f"\n========== AFTER RERANKING ==========")
-        print(f"Retained chunks: {len(reranked_chunks)}")
-
-        for i, (chunk, score) in enumerate(
-            zip(reranked_chunks, scores), start=1
-        ):
-            source = chunk.metadata.get("source_file", "Unknown source")
-            page = chunk.metadata.get("page", "Unknown page")
-
-            print(
-                f"[{i}] Score: {score:.4f} | "
-                f"Source: {source} | Page: {page}"
-            )
-
-        return reranked_chunks, scores
-
-
-
 
     parallel_retrieval = RunnableParallel(
         **{f"sq_{i}": (lambda _, q=sq: rerank(q, retrieve_direct(q)))
