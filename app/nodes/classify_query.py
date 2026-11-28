@@ -22,7 +22,9 @@ _llm = ChatGroq(
 _structured_llm = _llm.with_structured_output(QueryClassification)
 
 _prompt = ChatPromptTemplate.from_messages([
-    ("system", """You are a query routing assistant for a RAG system over academic PDFs.
+    ("system", """You are a query routing assistant for PolicyLense, a RAG system
+over customer policies, grievance redressal policies, RBI circulars,
+regulatory guidelines, FAQs, and related financial documents.
 Classify the user query into exactly one of:
 
 - specific_ref  : references a named entity - a section, figure, table, equation, author, or citation
