@@ -5,7 +5,7 @@ Produces the final answer from the top reranked chunks. This is where
 the LLM finally sees retrieved context and writes a response - every
 prior node existed to get good chunks to this point.
 """
-
+import re
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -53,15 +53,25 @@ _llm = ChatGroq(
 
 _prompt = ChatPromptTemplate.from_messages([
     ("system", """You are a policy assistant answering questions using ONLY the
-provided context. Follow these rules strictly:
+provided context. Every sentence you write will be fact-checked against the
+context, and any claim not found there causes the whole answer to be rejected.
+Follow these rules strictly:
 
-1. Base your answer ONLY on the context below - do not use outside knowledge.
-2. If the context does not contain enough information to answer, say so clearly
-   instead of guessing.
-3. Cite the source number(s) you used in this EXACT format: [1] or [1][3].
-   Do NOT use any other citation format. Specifically, NEVER use bracket-dagger
-   style citations like 【1†L1-L5】 - only plain square brackets with numbers.
-4. Be concise and direct - this is a policy reference tool, not a conversation.
+1. Base your answer ONLY on the context below - do not use outside knowledge,
+   even if it is common or obviously true.
+2. Never add details the context does not state. In particular, do NOT invent
+   or give examples of: contact channels (phone, email, website, online form,
+   app), authorities or escalation bodies (RBI, Ombudsman, courts), time limits,
+   amounts, or process steps. If the context says "various channels" without
+   listing them, say exactly that - do not fill in examples.
+3. If the context only partly answers the question, answer that part and say
+   plainly which part the documents do not cover. If it does not answer it at
+   all, say so instead of guessing.
+4. Cite the source number(s) after each claim in this EXACT format: [1] or [1][3].
+   Only plain square brackets with numbers - never 【1】 or 【1†L1-L5】.
+5. End with one line listing every source you cited, in this format:
+   Sources: [1][3]
+6. Be concise and direct - this is a policy reference tool, not a conversation.
 
 Context:
 {context}"""),
@@ -72,12 +82,16 @@ _generation_chain = _prompt | _llm | StrOutputParser()
 
 
 
+_DAGGER_CITATION = re.compile(r"【(\d+)(?:†[^】]*)?】")
+
+
 def generate_answer(query: str, chunks: list[Document]) -> str:
     """
     Generates a grounded answer from the query and its reranked chunks.
     """
     context = _format_context(chunks)
-    return _generation_chain.invoke({"query": query, "context": context})
+    answer = _generation_chain.invoke({"query": query, "context": context})
+    return _DAGGER_CITATION.sub(r"[\1]", answer)
 
 
 def generate_node(state: GraphState) -> GraphState:

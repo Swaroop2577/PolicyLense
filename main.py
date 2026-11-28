@@ -3,7 +3,7 @@ main.py
 
 Entry point. Compiles the graph and runs a query through it end-to-end.
 """
-
+import time
 from app.graph import build_graph
 
 app = build_graph()
@@ -31,6 +31,8 @@ if __name__ == "__main__":
         "place?",                                                            # multi_hop
     ]
 
-    for q in test_queries:
+    for i,q in enumerate(test_queries):
         print(f"\n{'='*60}\nQuery: {q}\n{'='*60}")
         print(ask(q))
+        if i < len(test_queries) - 1:
+            time.sleep(30)
