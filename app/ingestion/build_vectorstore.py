@@ -17,7 +17,9 @@ from app.ingestion.loader import load_pdfs
 from app.ingestion.chunker import chunk_documents
 from dotenv import load_dotenv
 
+import os
 import pickle
+import shutil
 from langchain_community.retrievers import BM25Retriever
 from app.config import BM25_INDEX_PATH
 
@@ -38,11 +40,23 @@ def build_vectorstore(chunks: list[Document]) -> Chroma:
 
     embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
 
+    # Wipe the old index so a rebuild always starts empty.
+    if os.path.isdir(CHROMA_DIR):
+        print(f"[build_vectorstore] removing existing index at {CHROMA_DIR}")
+        shutil.rmtree(CHROMA_DIR)
+
+    # Stable ids so re-adding a chunk overwrites instead of duplicating.
+    ids = [
+        f"{chunk.metadata.get('source_file')}:{chunk.metadata['chunk_id']}"
+        for chunk in chunks
+    ]
+
     print(f"[build_vectorstore] embedding {len(chunks)} chunks into Chroma...")
 
     vectorstore = Chroma.from_documents(
         documents=chunks,
         embedding=embeddings,
+        ids=ids,
         persist_directory=CHROMA_DIR,
     )
 

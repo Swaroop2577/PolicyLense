@@ -16,9 +16,13 @@ from app.state import GraphState
 
 _prompt = ChatPromptTemplate.from_messages([
     ("system", """Write a short, confident passage (3-5 sentences) that plausibly
-answers the user's question, as if it were an excerpt from an academic paper.
-It does not need to be factually correct - it only needs to read like real
-academic prose covering the right concepts. Do not mention that this is
+answers the user's question, as if it were an excerpt from an RBI circular,
+master direction, or an Indian NBFC's customer-facing policy document (such as
+a Fair Practices Code, Grievance Redressal Policy, or KYC policy).
+Use the formal regulatory language those documents use (e.g. "the RE shall",
+"customers", "Grievance Redressal Officer", "within 30 days").
+It does not need to be factually correct - it only needs to read like a real
+excerpt covering the right concepts. Do not mention that this is
 hypothetical. Do not add a preamble."""),
     ("human", "{query}"),
 ])

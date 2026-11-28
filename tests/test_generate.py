@@ -65,7 +65,7 @@ if __name__ == "__main__":
     ):
         assert citation["id"] == i
         assert citation["source_file"] == chunk.metadata.get("source_file")
-        assert citation["page"] == chunk.metadata.get("page")
+        assert citation["page"] == chunk.metadata.get("page") + 1
 
     print("\n--- Citation Mapping ---")
     for citation in citations:

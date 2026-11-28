@@ -35,13 +35,16 @@ _ensemble_retriever = EnsembleRetriever(
 )
 
 
-def retrieve_direct(query: str) -> list[Document]:
-    """
-    Runs hybrid retrieval via RRF. No manual dedup - EnsembleRetriever's
-    internal deduplication (by page_content hash) is what produces the
-    correct fused rank; re-deduplicating after would only mask a broken merge.
-    """
-    return _ensemble_retriever.invoke(query)
+def retrieve_direct(query: str, semantic_query: str | None = None) -> list[Document]:
+  
+    if semantic_query is None:
+        return _ensemble_retriever.invoke(query)
+
+    bm25_docs = _bm25_retriever.invoke(query)
+    dense_docs = _dense_retriever.invoke(semantic_query)
+
+    
+    return _ensemble_retriever.weighted_reciprocal_rank([bm25_docs, dense_docs])
 
 
 def retrieve_direct_node(state: GraphState) -> GraphState:
@@ -51,6 +54,9 @@ def retrieve_direct_node(state: GraphState) -> GraphState:
     to retrieved_chunks - the original query is preserved separately for
     generation later.
     """
-    retrieval_query = state.get("hyde_passage") or state["query"]
-    chunks = retrieve_direct(retrieval_query)
+    
+    chunks = retrieve_direct(
+        state["query"],
+        semantic_query=state.get("hyde_passage"),
+    )
     return {**state, "retrieved_chunks": chunks}

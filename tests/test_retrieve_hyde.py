@@ -8,8 +8,8 @@ Run with:
 from app.nodes.retrieve_hyde import generate_hyde_passage
 
 TEST_QUERIES = [
-    "Explain how attention mechanisms work in transformers",
-    "What is gradient boosting and why is it used for tabular data?",
+    "Explain HCIN's approach to fair treatment of borrowers",
+    "What is the purpose of the RBI's scale-based regulation framework for NBFCs?",
 ]
 
 if __name__ == "__main__":

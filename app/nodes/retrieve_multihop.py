@@ -18,9 +18,9 @@ from pydantic import BaseModel, Field
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.documents import Document
-from langchain_core.runnables import RunnableParallel
+from langchain_core.runnables import RunnableLambda
 
-from app.config import GROQ_API_KEY, CLASSIFIER_MODEL, CLASSIFIER_TEMPERATURE
+from app.config import GROQ_API_KEY, CLASSIFIER_MODEL, CLASSIFIER_TEMPERATURE, MULTIHOP_MAX_CHUNKS
 from app.state import GraphState
 from app.nodes.retrieve_direct import retrieve_direct
 
@@ -58,53 +58,33 @@ _decompose_chain = _decompose_prompt | _llm
 def retrieve_multihop(query: str) -> tuple [list[Document], list[float], list[float]]:
     sub_queries = _decompose_chain.invoke({"query": query}).sub_queries
 
-    print("\n========== MULTI-HOP DECOMPOSITION ==========")
+    
     for i, sq in enumerate(sub_queries, start=1):
         print(f"Subquery {i}: {sq}")
 
 
-    parallel_retrieval = RunnableParallel(
-        **{f"sq_{i}": (lambda _, q=sq: rerank(q, retrieve_direct(q)))
-           for i, sq in enumerate(sub_queries)}
-    )
-    results_by_subquery = parallel_retrieval.invoke({})
+    retrieve_and_rerank = RunnableLambda(lambda q: rerank(q, retrieve_direct(q)))
+    results_by_subquery = retrieve_and_rerank.batch(sub_queries)
 
-    all_chunks =[]
-    all_scores = []
+    best_by_key: dict = {}          # chunk key -> (chunk, best score)
     subquery_top_scores = []
 
-    for chunks,scores in results_by_subquery.values():
-        all_chunks.extend(chunks)
-        all_scores.extend(scores)
-      # explicit, unambiguous marker
+    for chunks, scores in results_by_subquery:
+        
         subquery_top_scores.append(max(scores) if scores else 0.0)
+
+        for chunk, score in zip(chunks, scores):
+            key = (chunk.metadata.get("source_file"), chunk.metadata.get("chunk_id"))
+            if key not in best_by_key or score > best_by_key[key][1]:
+                best_by_key[key] = (chunk, score)
+
+    
+    merged = sorted(best_by_key.values(), key=lambda pair: pair[1], reverse=True)
+    merged = merged[:MULTIHOP_MAX_CHUNKS]
+
+    all_chunks = [chunk for chunk, _ in merged]
+    all_scores = [score for _, score in merged]
     return all_chunks, all_scores, subquery_top_scores
-
-# ---->----------------------RunnableParallel------------------
-# Dictionary Comprehension: {key: value for item in list}. It loops through the sub_queries using enumerate 
-# (which gives you the index i and the string sq). It creates dictionary keys like "sq_0", "sq_1", etc.
-
-# Lambda Closure Binding (lambda q=sq:): A lambda is an anonymous, one-line function. 
-# By writing lambda q=sq: retrieve_direct(q), you are telling Python: "Create a function that runs retrieve_direct. 
-# Take the current value of sq in this loop iteration and lock it into the variable q." 
-# If you just wrote lambda: retrieve_direct(sq), Python's "late binding" would cause every single lambda 
-# to search for whatever the last sub-query in the loop was. q=sq prevents that bug.
-
-# Kwargs Unpacking (**): RunnableParallel expects named arguments, like RunnableParallel(sq_0=func1, sq_1=func2). 
-# The double asterisk (**) takes the dictionary you just built and unpacks it into those named arguments automatically.
-
-
-# ----->------------------Return Statment---------------------
-
-# The Syntax: This is a Nested List Comprehension. It reads from left to right, outside-in.
-
-# results_by_subquery.values() grabs just the lists of documents (ignoring the "sq_0" keys).
-
-# for chunks in ... loops over those lists.
-
-# for doc in chunks loops over the individual documents inside each list.
-
-# [doc ...] outputs them all into a new, flat list: [Doc1, Doc2, Doc3, Doc4].
 
 
 def retrieve_multihop_node(state: GraphState) -> GraphState:

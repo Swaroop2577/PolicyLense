@@ -14,6 +14,11 @@ from langchain_core.documents import Document
 from app.config import GROQ_API_KEY, GENERATION_MODEL, GENERATION_TEMPERATURE
 from app.state import GraphState
 
+def _display_page(chunk: Document):
+    """PyPDFLoader's 'page' is 0-based; show the 1-based page a PDF viewer uses."""
+    page = chunk.metadata.get("page")
+    return page + 1 if isinstance(page, int) else page
+
 
 def _format_context(chunks: list[Document]) -> str:
     """
@@ -22,7 +27,7 @@ def _format_context(chunks: list[Document]) -> str:
     """
     return "\n\n".join(
         f"[{i+1}] (Source: {chunk.metadata.get('source_file')}, "
-        f"Page: {chunk.metadata.get('page')})\n{chunk.page_content}"
+        f"Page: {_display_page(chunk)})\n{chunk.page_content}"
         for i, chunk in enumerate(chunks)
     )
 
@@ -35,7 +40,7 @@ def _build_citation_map(chunks: list[Document]) -> list[dict]:
         {
             "id": i + 1,
             "source_file": chunk.metadata.get("source_file"),
-            "page": chunk.metadata.get("page"),
+            "page": _display_page(chunk),
         }
         for i, chunk in enumerate(chunks)
     ]
