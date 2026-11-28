@@ -33,7 +33,7 @@ from ragas import evaluate
 from ragas.metrics import Faithfulness, AnswerRelevancy, ContextPrecision, ContextRecall
 
 from app.graph import build_graph
-from app.config import GROQ_API_KEY, CLASSIFIER_MODEL
+
 from evals.golden_eval_set import GOLDEN_EXAMPLES
 
 # ── RAGAS judge LLM + embeddings, wrapping your existing Groq/HF setup ──

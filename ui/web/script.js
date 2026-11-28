@@ -33,30 +33,19 @@ function displaySources(container, citations) {
     const details = document.createElement("details");
     details.classList.add("sources");
 
-    const summary = document.createElement("summary");
-    summary.textContent = `Sources (${citations.length} retrieved chunks)`;
+        // One line per unique "file — Page N"; a Set drops repeats automatically.
+    const uniqueSources = [...new Set(
+        citations.map((c) => `${c.source_file} — Page ${c.page}`)
+    )];
 
+    const summary = document.createElement("summary");
+    summary.textContent = `Sources (${uniqueSources.length})`;
     details.appendChild(summary);
 
     const sourceList = document.createElement("ul");
-
-    // Group citations by filename and page.
-    const uniqueSources = new Map();
-
-    citations.forEach((citation) => {
-        const key = `${citation.source_file}::${citation.page}`;
-
-        if (!uniqueSources.has(key)) {
-            uniqueSources.set(key, citation);
-        }
-    });
-
-    uniqueSources.forEach((citation) => {
+    uniqueSources.forEach((text) => {
         const listItem = document.createElement("li");
-
-        listItem.textContent =
-            `${citation.source_file} — Page ${citation.page}`;
-
+        listItem.textContent = text;
         sourceList.appendChild(listItem);
     });
 

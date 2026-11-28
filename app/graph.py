@@ -10,7 +10,6 @@ its neighbors.
 from langgraph.graph import StateGraph, END
 
 from app.state import GraphState
-from app.nodes.classify_query import classify_query_node
 from app.nodes.retrieve_direct import retrieve_direct_node
 from app.nodes.retrieve_hyde import retrieve_hyde_node
 from app.nodes.retrieve_multihop import retrieve_multihop_node
