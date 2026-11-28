@@ -11,6 +11,7 @@ from app.nodes.retrieve_direct import retrieve_direct
 from app.nodes.rerank import rerank
 from app.nodes.generate import generate_node
 
+import re
 
 TEST_QUERY = "What is the process for filing a customer grievance?"
 
@@ -56,14 +57,18 @@ if __name__ == "__main__":
     # 6. Verify citation mapping
     citations = result["citations"]
 
-    assert len(citations) == len(reranked_chunks), (
-        "Citation count does not match the number of chunks"
-    )
+    cited_ids = {int(n) for n in re.findall(r"\[(\d+)\]", result["answer"])}
+    valid_ids = set(range(1, len(reranked_chunks) + 1))
 
-    for i, (citation, chunk) in enumerate(
-        zip(citations, reranked_chunks), start=1
-    ):
-        assert citation["id"] == i
+    assert citations, "No citations returned"
+
+    for citation in citations:
+      
+        if cited_ids & valid_ids:
+            assert citation["id"] in cited_ids, f"[{citation['id']}] not cited in answer"
+
+        
+        chunk = reranked_chunks[citation["id"] - 1]
         assert citation["source_file"] == chunk.metadata.get("source_file")
         assert citation["page"] == chunk.metadata.get("page") + 1
 

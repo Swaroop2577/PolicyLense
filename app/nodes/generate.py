@@ -94,11 +94,19 @@ def generate_answer(query: str, chunks: list[Document]) -> str:
     return _DAGGER_CITATION.sub(r"[\1]", answer)
 
 
+def cited_numbers(answer: str) -> set[int]:
+    """'... [1][3] ... Sources: [1][3]'  ->  {1, 3}"""
+    return {int(n) for n in re.findall(r"\[(\d+)\]", answer)}
+
+
 def generate_node(state: GraphState) -> GraphState:
     answer = generate_answer(state["query"], state["reranked_chunks"])
 
-    citations = _build_citation_map(state["reranked_chunks"])
+    all_citations = _build_citation_map(state["reranked_chunks"])
+    cited = cited_numbers(answer)
 
+    citations = [c for c in all_citations if c["id"] in cited] or all_citations
+    
     return {**state, 
             "answer": answer,
             "grounded": None,

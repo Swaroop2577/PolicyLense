@@ -33,7 +33,7 @@ def route_by_confidence(state: GraphState) -> str:
             return "abstain"
 
         confidence = scores[0]
-        threshold = MULTIHOP_CONFIDENCE_THRESHOLD  
+        threshold = CONFIDENCE_THRESHOLD 
     return "generate" if confidence >= threshold else "abstain"
 
 
