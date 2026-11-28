@@ -63,8 +63,7 @@ def retrieve_multihop(query: str) -> tuple [list[Document], list[float], list[fl
         print(f"Subquery {i}: {sq}")
 
 
-    retrieve_and_rerank = RunnableLambda(lambda q: rerank(q, retrieve_direct(q)))
-    results_by_subquery = retrieve_and_rerank.batch(sub_queries)
+    results_by_subquery = [rerank(q, retrieve_direct(q)) for q in sub_queries]
 
     best_by_key: dict = {}          # chunk key -> (chunk, best score)
     subquery_top_scores = []

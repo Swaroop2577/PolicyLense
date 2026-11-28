@@ -50,7 +50,7 @@ TOP_K_PER_RETRIEVER = 10
 # ── Reranking (added later) ─────────────────────────────────────
 RERANK_TOP_K = 5
 CROSS_ENCODER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
-MULTIHOP_MAX_CHUNKS = 8  
+MULTIHOP_MAX_CHUNKS = 6 
 
 
 # ── Confidence gate (added later) ───────────────────────────────
