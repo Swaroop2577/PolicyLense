@@ -22,7 +22,7 @@ import pickle
 import shutil
 from langchain_community.retrievers import BM25Retriever
 from app.config import BM25_INDEX_PATH
-
+from app.config import bm25_tokenize
 
 load_dotenv()
 
@@ -84,7 +84,7 @@ def load_vectorstore() -> Chroma:
 def build_bm25_index(chunks: list[Document]) -> BM25Retriever:
     
 
-    bm25 = BM25Retriever.from_documents(chunks)
+    bm25 = BM25Retriever.from_documents(chunks,preprocess_func=bm25_tokenize)
 
     with open(BM25_INDEX_PATH, "wb") as f:
         pickle.dump(bm25, f)

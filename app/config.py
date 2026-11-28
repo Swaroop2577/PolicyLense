@@ -12,6 +12,10 @@ import os
 from dotenv import load_dotenv
 import streamlit as st
 
+import re
+
+def bm25_tokenize(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
 
 load_dotenv()
 
@@ -58,3 +62,5 @@ GENERATION_TEMPERATURE = 0.1
 
 
 BM25_INDEX_PATH = "data/bm25_index.pkl"
+
+
