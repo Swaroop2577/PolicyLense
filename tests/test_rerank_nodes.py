@@ -1,13 +1,24 @@
 
 import math
+import sys
+import types
 from unittest.mock import MagicMock, patch
 
 import pytest
 from langchain_core.documents import Document
+from langchain_core.runnables import RunnableLambda
 
-# Prevent the real CrossEncoder model from loading during test imports.
-with patch("sentence_transformers.CrossEncoder") as mock_encoder:
+
+_fake_retrieve_direct = types.ModuleType("app.nodes.retrieve_direct")
+_fake_retrieve_direct.retrieve_direct = MagicMock(name="retrieve_direct")
+sys.modules.setdefault("app.nodes.retrieve_direct", _fake_retrieve_direct)
+
+
+with patch("sentence_transformers.CrossEncoder") as mock_encoder, \
+     patch("langchain_groq.ChatGroq") as mock_groq:
     mock_encoder.return_value = MagicMock()
+    
+    mock_groq.return_value.with_structured_output.return_value = RunnableLambda(lambda _: None)
 
     from app.nodes import rerank as rerank_module
     from app.nodes import retrieve_multihop as multihop_module
