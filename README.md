@@ -58,34 +58,77 @@ PolicyLense sorts each question into one of three types and sends it down a retr
 
 ## Architecture at a glance
 
-The pipeline is a LangGraph `StateGraph`. Each box below is a node, and the diamonds are routing decisions.
+The pipeline is a LangGraph `StateGraph`. Each box below is a node, and a line that splits shows a routing decision.
 
-```mermaid
-flowchart TD
-    Q([User question]) --> C[classify_query<br/>LLM picks a query type]
-
-    C -->|specific_ref| D
-    C -->|conceptual| H[retrieve_hyde<br/>write a hypothetical answer passage]
-    C -->|multi_hop| M[retrieve_multihop<br/>split into 2-4 sub-questions,<br/>retrieve + rerank each]
-
-    H --> D[retrieve_direct<br/>rewrite query, then BM25 + dense, fused with RRF]
-
-    D --> R[rerank<br/>cross-encoder, keep top 5]
-    M --> R2[rerank<br/>skipped: already reranked per sub-question]
-
-    R --> G{confidence_gate}
-    R2 --> G
-
-    G -->|score below threshold| A[abstain<br/>polite refusal]
-    G -->|score at or above threshold| GEN[generate<br/>answer from context only, cite sources]
-
-    GEN --> GC{grounding_check<br/>LLM fact-checks every claim}
-
-    GC -->|all claims supported| F[format_response]
-    GC -->|unsupported claim found| F
-    A --> F
-
-    F --> OUT([Answer + cited sources])
+```text
+                          ┌───────────────────────────┐
+                          │       User question       │
+                          └─────────────┬─────────────┘
+                                        │
+                                        ▼
+                          ┌───────────────────────────┐
+                          │       classify_query      │
+                          │   LLM picks a query type  │
+                          └─────────────┬─────────────┘
+                                        │
+            ┌───────────────────────────┼───────────────────────────────┐
+            │ specific_ref              │ conceptual                    │ multi_hop
+            │                           ▼                               ▼
+            │             ┌───────────────────────────┐   ┌───────────────────────────┐
+            │             │       retrieve_hyde       │   │     retrieve_multihop     │
+            │             │    write a hypothetical   │   │       split into 2-4      │
+            │             │       answer passage      │   │  sub-questions, retrieve  │
+            │             └─────────────┬─────────────┘   │    and rerank each one    │
+            │                           │                 └─────────────┬─────────────┘
+            └───────────────────────────┤                               │
+                                        ▼                               │
+                          ┌───────────────────────────┐                 │
+                          │      retrieve_direct      │                 │
+                          │    rewrite query, then    │                 │
+                          │    BM25 + dense search,   │                 │
+                          │       fused with RRF      │                 │
+                          └─────────────┬─────────────┘                 │
+                                        │                               │
+                                        ▼                               │
+                          ┌───────────────────────────┐                 │
+                          │           rerank          │                 │
+                          │ cross-encoder, keep top 5 │                 │
+                          └─────────────┬─────────────┘                 │
+                                        │                               │
+                                        ▼                               │
+                          ┌───────────────────────────┐                 │
+                          │      confidence_gate      │                 │
+                          │  direct/HyDE: best >= 0.4 │  rerank skipped │
+                          │   multi-hop: avg >= 0.25  │◄────────────────┘
+                          └─────────────┬─────────────┘
+                                        │
+            ┌───────────────────────────┤
+            │ score too low             │ score high enough
+            ▼                           ▼
+ ┌─────────────────────┐  ┌───────────────────────────┐
+ │       abstain       │  │          generate         │
+ │    polite refusal   │  │ answer from context only, │
+ └──────────┬──────────┘  │    cite every claim [n]   │
+            │             └─────────────┬─────────────┘
+            │                           │
+            │                           ▼
+            │             ┌───────────────────────────┐
+            │             │      grounding_check      │
+            │             │   LLM fact-checks claims  │
+            │             └─────────────┬─────────────┘
+            │                           │
+            │                           ▼
+            │             ┌───────────────────────────┐
+            │             │      format_response      │
+            └────────────►│ grounded: answer, sources │
+                          │    ungrounded: refusal    │
+                          │  low confidence: refusal  │
+                          └─────────────┬─────────────┘
+                                        │
+                                        ▼
+                          ┌───────────────────────────┐
+                          │   Answer + cited sources  │
+                          └───────────────────────────┘
 ```
 
 All nodes read from and write to one shared state object (`app/state.py`). The graph wiring lives only in `app/graph.py`. Each node file knows nothing about its neighbours.
@@ -114,18 +157,44 @@ The prompt includes an explicit rule against a common mistake: a question can *s
 
 `app/nodes/retrieve_direct.py`
 
-```mermaid
-flowchart LR
-    Q([User question]) --> RW[rewrite_query<br/>LLM rewords it in the<br/>documents' formal terms]
-    RW --> SQ[search_query]
-
-    SQ --> BM[BM25<br/>keyword match<br/>top 10]
-    SQ -->|specific_ref| DN[Dense search<br/>Chroma + MiniLM embeddings<br/>top 10]
-    HY[HyDE passage] -->|conceptual| DN
-
-    BM --> RRF[Reciprocal Rank Fusion<br/>weights 0.5 / 0.5,<br/>de-duplicated]
-    DN --> RRF
-    RRF --> OUT([retrieved_chunks])
+```text
+                   ┌───────────────────────────┐
+                   │       User question       │
+                   └─────────────┬─────────────┘
+                                 │
+                                 ▼
+                   ┌───────────────────────────┐
+                   │       rewrite_query       │
+                   │   LLM rewords it in the   │
+                   │    documents' own terms   │
+                   └─────────────┬─────────────┘
+                                 │
+                                 ▼
+                   ┌───────────────────────────┐
+                   │        search_query       │
+                   └─────────────┬─────────────┘
+                                 │
+                 ┌───────────────┴───────────────┐
+                 ▼                               ▼
+   ┌───────────────────────────┐   ┌───────────────────────────┐
+   │    BM25 keyword search    │   │   Dense search (Chroma)   │
+   │      case-insensitive     │   │ MiniLM embeddings, top 10 │
+   │           top 10          │   │    HyDE passage instead   │
+   │                           │   │  for conceptual questions │
+   └─────────────┬─────────────┘   └─────────────┬─────────────┘
+                 │                               │
+                 └───────────────┬───────────────┘
+                                 ▼
+                   ┌───────────────────────────┐
+                   │   Reciprocal Rank Fusion  │
+                   │     weights 0.5 / 0.5,    │
+                   │     duplicates removed    │
+                   └─────────────┬─────────────┘
+                                 │
+                                 ▼
+                   ┌───────────────────────────┐
+                   │      retrieved_chunks     │
+                   └───────────────────────────┘
 ```
 
 - **Query rewriting.** Users write casually ("without visiting a branch") but RBI documents use formal terms ("non-face-to-face", "video based customer identification process (V-CIP)"). An LLM rewrites the question into a search query in the documents' wording. It's told to keep every detail and never answer or add facts. The rewrite is used **only for searching and reranking**. The answer is still generated for the user's original question. If the rewrite fails (rate limit, network) or comes back empty, the original question is used.
@@ -145,25 +214,42 @@ The passage is invented, so it's **never** used for BM25 keyword matching or for
 
 `app/nodes/retrieve_multihop.py`
 
-```mermaid
-flowchart TD
-    Q([Compound question]) --> DEC[LLM decomposes into<br/>2-4 self-contained sub-questions]
-
-    DEC --> S1[Sub-question 1]
-    DEC --> S2[Sub-question 2]
-    DEC --> S3[Sub-question N]
-
-    S1 --> R1[hybrid retrieval<br/>+ rerank top 5]
-    S2 --> R2[hybrid retrieval<br/>+ rerank top 5]
-    S3 --> R3[hybrid retrieval<br/>+ rerank top 5]
-
-    R1 --> T[record each sub-question's<br/>best score]
-    R2 --> T
-    R3 --> T
-
-    T --> MERGE[merge: drop duplicate chunks<br/>keep each chunk's best score,<br/>sort by score, cap at 6]
-
-    MERGE --> OUT([reranked_chunks + subquery_top_scores])
+```text
+                ┌───────────────────────────────────────┐
+                │           Compound question           │
+                └───────────────────┬───────────────────┘
+                                    │
+                                    ▼
+                ┌───────────────────────────────────────┐
+                │         LLM splits it into 2-4        │
+                │      self-contained sub-questions     │
+                └───────────────────┬───────────────────┘
+                                    │
+            ┌───────────────────────┼───────────────────────┐
+            ▼                       ▼                       ▼
+  ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐
+  │   Sub-question 1  │   │   Sub-question 2  │   │   Sub-question N  │
+  │  hybrid retrieval │   │  hybrid retrieval │   │  hybrid retrieval │
+  │  + rerank, top 5  │   │  + rerank, top 5  │   │  + rerank, top 5  │
+  └─────────┬─────────┘   └─────────┬─────────┘   └─────────┬─────────┘
+            │                       │                       │
+            └───────────────────────┼───────────────────────┘
+                                    ▼
+                ┌───────────────────────────────────────┐
+                │       record each sub-question's      │
+                │               best score              │
+                └───────────────────┬───────────────────┘
+                                    │
+                                    ▼
+                ┌───────────────────────────────────────┐
+                │    merge: drop duplicates, keep the   │
+                │       best score, sort, cap at 6      │
+                └───────────────────┬───────────────────┘
+                                    │
+                                    ▼
+                ┌───────────────────────────────────────┐
+                │ reranked_chunks + subquery_top_scores │
+                └───────────────────────────────────────┘
 ```
 
 - Each sub-question is **reranked against its own wording before merging**. If the combined pool were reranked against the original compound question, one sub-topic could crowd out the other and silently drop half the answer.
@@ -189,20 +275,29 @@ The sigmoid scores are relevance signals, not calibrated probabilities.
 
 Before any answer is written, the gate checks whether retrieval found anything genuinely relevant. For a policy assistant, a confident wrong answer about KYC or penal charges is worse than no answer.
 
-```mermaid
-flowchart TD
-    S([After reranking]) --> T{query type?}
-
-    T -->|specific_ref / conceptual| D[confidence = best reranked score]
-    T -->|multi_hop| MH[confidence = average of each<br/>sub-question's best score]
-
-    D --> C1{confidence >= 0.4?<br/>CONFIDENCE_THRESHOLD}
-    MH --> C2{confidence >= 0.25?<br/>MULTIHOP_CONFIDENCE_THRESHOLD}
-
-    C1 -->|yes| GEN([generate])
-    C1 -->|no| AB([abstain])
-    C2 -->|yes| GEN
-    C2 -->|no| AB
+```text
+                  ┌───────────────────────────┐
+                  │      After reranking      │
+                  └─────────────┬─────────────┘
+                                │
+                ┌───────────────┴───────────────┐
+                │ specific_ref /                │ multi_hop
+                │ conceptual                    │
+                ▼                               ▼
+ ┌─────────────────────────────┐ ┌─────────────────────────────┐
+ │         confidence =        │ │   confidence = average of   │
+ │     best reranked score     │ │  sub-questions' best scores │
+ │        pass if >= 0.4       │ │       pass if >= 0.25       │
+ └──────────────┬──────────────┘ └──────────────┬──────────────┘
+                │                               │
+                └───────────────┬───────────────┘
+                                │
+                ┌───────────────┴───────────────┐
+                │ pass                          │ fail
+                ▼                               ▼
+ ┌─────────────────────────────┐ ┌─────────────────────────────┐
+ │           generate          │ │           abstain           │
+ └─────────────────────────────┘ └─────────────────────────────┘
 ```
 
 - Multi-hop uses its own, **lower** threshold. Its sub-questions are written by the LLM and usually match the documents less sharply than a user's direct question, and averaging pulls the score down further.
@@ -262,18 +357,47 @@ The pipeline records an explicit `path` in the state:
 
 `app/ingestion/` is a one-off offline step. Run it whenever the PDFs change.
 
-```mermaid
-flowchart LR
-    P[(data/raw_pdfs/*.pdf)] --> L[loader.py<br/>PyPDFLoader: one Document per page<br/>+ source_file metadata]
-    L --> CH[chunker.py<br/>RecursiveCharacterTextSplitter<br/>1000 chars, 150 overlap<br/>+ chunk_id]
-    CH --> V[build_vectorstore.py]
-
-    V --> W[wipe old Chroma index]
-    W --> E[embed with all-MiniLM-L6-v2<br/>stable ids: source_file:chunk_id]
-    E --> CDB[(data/chroma_db)]
-
-    V --> B[BM25Retriever<br/>with bm25_tokenize]
-    B --> BPK[(data/bm25_index.pkl)]
+```text
+              ┌───────────────────────────────┐
+              │  Source PDFs (data/raw_pdfs/) │
+              └───────────────┬───────────────┘
+                              │
+                              ▼
+              ┌───────────────────────────────┐
+              │           Load PDFs           │
+              │     one document per page     │
+              │       + source file name      │
+              └───────────────┬───────────────┘
+                              │
+                              ▼
+              ┌───────────────────────────────┐
+              │       Split into chunks       │
+              │    1000 chars, 150 overlap    │
+              │           + chunk id          │
+              └───────────────┬───────────────┘
+                              │
+                              ▼
+              ┌───────────────────────────────┐
+              │         Build indexes         │
+              └───────────────┬───────────────┘
+                              │
+              ┌───────────────┴───────────────┐
+              ▼                               ▼
+┌───────────────────────────┐   ┌───────────────────────────┐
+│        Wipe the old       │   │         BM25 index        │
+│        Chroma index       │   │ case-insensitive tokenizer│
+└─────────────┬─────────────┘   └─────────────┬─────────────┘
+              │                               │
+              ▼                               ▼
+┌───────────────────────────┐   ┌───────────────────────────┐
+│     Embed with MiniLM     │   │        BM25 pickle        │
+│      stable chunk ids     │   └───────────────────────────┘
+└─────────────┬─────────────┘
+              │
+              ▼
+┌───────────────────────────┐
+│        Chroma index       │
+└───────────────────────────┘
 ```
 
 - **No duplicate chunks.** The old Chroma index is deleted before every rebuild, and each chunk gets a stable id (`source_file:chunk_id`). Rebuilding can therefore never append a second copy of the corpus.
@@ -284,17 +408,29 @@ flowchart LR
 
 ## Backend API and web UI
 
-```mermaid
-sequenceDiagram
-    participant U as Browser (ui/web)
-    participant API as FastAPI (backend/api.py)
-    participant G as LangGraph pipeline (main.py)
-
-    U->>API: POST /ask {"query": "..."}
-    API->>G: ask_with_sources(query)
-    G-->>API: {answer, citations}
-    API-->>U: JSON response
-    U->>U: render answer as sanitised Markdown,<br/>group sources by file + page
+```text
+ ┌─────────────────────────────────┐
+ │         Web UI (ui/web)         │
+ │      user types a question      │
+ └────────────────┬────────────────┘
+                  │  POST /ask {"query": "..."}
+                  ▼
+ ┌─────────────────────────────────┐
+ │     FastAPI (backend/api.py)    │
+ └────────────────┬────────────────┘
+                  │  ask_with_sources(query)
+                  ▼
+ ┌─────────────────────────────────┐
+ │     RAG pipeline (LangGraph)    │
+ └────────────────┬────────────────┘
+                  │  JSON {answer, citations}
+                  ▼
+ ┌─────────────────────────────────┐
+ │              Web UI             │
+ │ renders the answer as sanitised │
+ │   Markdown, groups sources by   │
+ │           file + page           │
+ └─────────────────────────────────┘
 ```
 
 **API**: `backend/api.py`
