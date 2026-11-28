@@ -66,7 +66,9 @@ def rerank_node(state: GraphState) -> GraphState:
     if state["query_type"]=="multi_hop":
         print(f"[rerank_node] chunks already reranked upstream, skipping")
         return state
-    reranked_chunks,rerank_scores = rerank(state["query"], state["retrieved_chunks"] or [])
+        # score chunks against the same wording they were retrieved with
+    rerank_query = state.get("search_query") or state["query"]
+    reranked_chunks,rerank_scores = rerank(rerank_query, state["retrieved_chunks"] or [])
 
     return {**state, "reranked_chunks": reranked_chunks, "rerank_scores": rerank_scores}
 

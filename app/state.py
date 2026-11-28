@@ -47,3 +47,5 @@ class GraphState(TypedDict):
     # format_response.py never has to guess from message content
     path: Optional[Literal["generated", "abstained_low_confidence", "abstained_ungrounded"]]
     
+
+    search_query: Optional[str]
