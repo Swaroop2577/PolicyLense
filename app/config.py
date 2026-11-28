@@ -54,7 +54,7 @@ MULTIHOP_MAX_CHUNKS = 10
 
 
 # ── Confidence gate (added later) ───────────────────────────────
-CONFIDENCE_THRESHOLD = 0.05
+CONFIDENCE_THRESHOLD = 0.4
 
 # ── Generation (added later) ────────────────────────────────────
 GENERATION_MODEL = "openai/gpt-oss-120b"
