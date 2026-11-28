@@ -33,19 +33,21 @@ function displaySources(container, citations) {
     const details = document.createElement("details");
     details.classList.add("sources");
 
-        // One line per unique "file — Page N"; a Set drops repeats automatically.
-    const uniqueSources = [...new Set(
-        citations.map((c) => `${c.source_file} — Page ${c.page}`)
-    )];
+    // Group citation numbers by "file — Page N", e.g. "[1][3] KYC.pdf — Page 29"
+    const idsBySource = new Map();
+    citations.forEach((c) => {
+        const text = `${c.source_file} — Page ${c.page}`;
+        idsBySource.set(text, (idsBySource.get(text) || "") + `[${c.id}]`);
+    });
 
     const summary = document.createElement("summary");
-    summary.textContent = `Sources (${uniqueSources.length})`;
+    summary.textContent = `Sources (${idsBySource.size})`;
     details.appendChild(summary);
 
     const sourceList = document.createElement("ul");
-    uniqueSources.forEach((text) => {
+    idsBySource.forEach((ids, text) => {
         const listItem = document.createElement("li");
-        listItem.textContent = text;
+        listItem.textContent = `${ids} ${text}`;
         sourceList.appendChild(listItem);
     });
 
@@ -63,7 +65,15 @@ function displayAnswer(data) {
     const answerText = document.createElement("div");
     answerText.classList.add("answer-text");
 
-    answerText.textContent = data.answer || "No answer was returned.";
+        const answer = data.answer || "No answer was returned.";
+
+    if (window.marked && window.DOMPurify) {
+       
+        answerText.innerHTML = DOMPurify.sanitize(marked.parse(answer, { breaks: true }));
+    } else {
+        e
+        answerText.textContent = answer;
+    }
 
     answerContainer.appendChild(answerText);
 

@@ -105,6 +105,26 @@ body {
     color: #1f2937;
 }
 
+
+/* Markdown inside AI answers */
+.answer-text p {
+    margin: 0 0 10px;
+}
+
+.answer-text p:last-child {
+    margin-bottom: 0;
+}
+
+.answer-text ul,
+.answer-text ol {
+    margin: 6px 0 10px 20px;
+    padding: 0;
+}
+
+.answer-text li {
+    margin-bottom: 6px;
+}
+
 /* Sources section */
 .sources {
     margin-top: 18px;
