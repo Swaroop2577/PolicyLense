@@ -180,7 +180,13 @@ rag-pipeline/
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env   # add GROQ_API_KEY
+```
+
+Create a `.env` file in the project root containing your Groq API key
+(get one at https://console.groq.com/keys):
+
+```
+GROQ_API_KEY=your_key_here
 ```
 
 Add source PDFs to `data/raw_pdfs/`, then build the indexes:
@@ -195,12 +201,19 @@ Run a query from the command line:
 python main.py
 ```
 
-Or launch the chat UI:
+Or launch the Streamlit chat UI:
 
 ```bash
 streamlit run ui/streamlit_app.py
 ```
 
+Or run the FastAPI backend and open the web UI:
+
+```bash
+uvicorn backend.api:app --reload
+```
+
+Then open `ui/web/index.html` in your browser (it calls the API at `http://127.0.0.1:8000/ask`).
 ---
 
 ## Testing
