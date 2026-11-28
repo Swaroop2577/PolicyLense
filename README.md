@@ -676,12 +676,7 @@ Real issues found and fixed while building PolicyLense:
 - **Document filter.** When a question names a document ("according to the KYC Master Direction…", "ABC.pdf"), search only that document's chunks. Chroma already stores `source_file` for this.
 - **Paragraph-number lookup.** Answer "What does paragraph 18 of the KYC Master Direction say?" by labelling chunks with their paragraph numbers at ingestion time.
 - **Safer query rewriting.** Search with both the original and the rewritten question and merge the results, so an occasional bad rewrite can't push out good results.
-- **Robustness:**
-  - Handle LLM structured-output failures in classification, decomposition and grounding instead of crashing.
-  - Return clear API errors (rate limits, timeouts).
-  - Validate query length.
 - **Corpus freshness.** Some Home Credit policies (for example the 2020 Grievance Redressal Policy) predate newer RBI rules in the corpus (RB-IOS 2026). Answers are faithful to what is retrieved, so keeping documents current matters.
-- **Cleanup.** Remove unused dependencies and config (`langchain-google-genai`, `GOOGLE_API_KEY`).
 - **Conversation memory** for follow-up questions.
 
 ---
