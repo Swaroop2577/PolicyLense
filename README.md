@@ -671,13 +671,9 @@ Real issues found and fixed while building PolicyLense:
 | `"KYC?"` didn't match `"KYC"` | BM25 split text on spaces only | Lowercase, punctuation-free tokenizer |
 | Multi-hop context had duplicates and up to 20 chunks | Sub-question results were concatenated | De-duplicate, keep the best score, sort, cap |
 | Off-topic questions got answered | Confidence threshold 0.05 was effectively off | Calibrated thresholds, with a separate multi-hop threshold |
-| Answers with unsupported claims were shown with a small warning | Formatter displayed them anyway | Refuse ungrounded answers and clear their sources |
-| Answers invented "phone, email" or RBI-referral steps | The model filled gaps with general knowledge | Stricter prompt that names the details it must never invent, and allows partial answers |
-| Sources listed chunks the answer never used | Every retrieved chunk was listed | Keep only chunks cited as `[n]` |
 | Casual questions missed the right text | Users' words differ from the documents' formal terms | LLM query rewriting before retrieval |
 | Every parallel multi-hop branch searched the last sub-question | Python late binding in a loop of lambdas | Retrieve each sub-question explicitly |
 | Multi-hop answers missed one part of the question | Keeping the top 6 by score let one strong sub-question take every slot | Keep each sub-question's best chunk first, then fill by score |
-| Answers could cite `[99]`, and uncited answers listed every chunk as a source | Citations weren't validated, and sources fell back to all chunks | Remove invalid numbers, rebuild the `Sources:` line, no fallback |
 
 ---
 
