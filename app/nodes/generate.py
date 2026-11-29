@@ -82,7 +82,7 @@ _generation_chain = _prompt | _llm | StrOutputParser()
 
 
 
-_DAGGER_CITATION = re.compile(r"【(\d+)(?:†[^】]*)?】")
+DAGGER_CITATION = re.compile(r"【(\d+)(?:†[^】]*)?】")
 
 
 def generate_answer(query: str, chunks: list[Document]) -> str:
@@ -91,23 +91,59 @@ def generate_answer(query: str, chunks: list[Document]) -> str:
     """
     context = _format_context(chunks)
     answer = _generation_chain.invoke({"query": query, "context": context})
-    return _DAGGER_CITATION.sub(r"[\1]", answer)
+    return DAGGER_CITATION.sub(r"[\1]", answer)
+
+
+CITATION = re.compile(r"【(\d+)(?:†[^】]*)?】")
+
+
+def generate_answer(query: str, chunks: list[Document]) -> str:
+    """
+    Generates a grounded answer from the query and its reranked chunks.
+    """
+    context = _format_context(chunks)
+    answer = _generation_chain.invoke({"query": query, "context": context})
+    return DAGGER_CITATION.sub(r"[\1]", answer)
+
+
+CITATION = re.compile(r"\[(\d+)\]")
+SOURCES_LINE = re.compile(r"^\W*sources\W*:.*$", re.IGNORECASE | re.MULTILINE)
 
 
 def cited_numbers(answer: str) -> set[int]:
-    """'... [1][3] ... Sources: [1][3]'  ->  {1, 3}"""
-    return {int(n) for n in re.findall(r"\[(\d+)\]", answer)}
+    
+    return {int(n) for n in CITATION.findall(answer)}
+
+
+def clean_citations(answer: str, num_chunks: int) -> str:
+    """
+    Makes the answer's citations match the retrieved chunks:
+    - removes the model's own "Sources:" line,
+    - removes citation numbers with no matching chunk, like [99],
+    - adds a new "Sources:" line built from the citations left in the body.
+    """
+    body = SOURCES_LINE.sub("", answer).strip()
+
+    def keep_if_valid(match):
+        return match.group(0) if 1 <= int(match.group(1)) <= num_chunks else ""
+
+    body = re.sub(r" ?\[(\d+)\]", keep_if_valid, body)
+
+    cited = sorted(cited_numbers(body))
+    if not cited:
+        return body
+    return body + "\n\nSources: " + "".join(f"[{n}]" for n in cited)
 
 
 def generate_node(state: GraphState) -> GraphState:
-    answer = generate_answer(state["query"], state["reranked_chunks"])
+    chunks = state["reranked_chunks"]
+    answer = generate_answer(state["query"], chunks)
+    answer = clean_citations(answer, len(chunks))
 
-    all_citations = _build_citation_map(state["reranked_chunks"])
     cited = cited_numbers(answer)
+    citations = [c for c in _build_citation_map(chunks) if c["id"] in cited]
 
-    citations = [c for c in all_citations if c["id"] in cited] or all_citations
-    
-    return {**state, 
+    return {**state,
             "answer": answer,
             "grounded": None,
             "citations": citations
