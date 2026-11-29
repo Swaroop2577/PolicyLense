@@ -22,7 +22,7 @@ from langchain_core.runnables import RunnableLambda
 
 from app.config import GROQ_API_KEY, CLASSIFIER_MODEL, CLASSIFIER_TEMPERATURE, MULTIHOP_MAX_CHUNKS
 from app.state import GraphState
-from app.nodes.retrieve_direct import retrieve_direct
+from app.nodes.retrieve_direct import retrieve_direct,rewrite_query
 
 
 from app.nodes.rerank import rerank
@@ -63,13 +63,17 @@ def retrieve_multihop(query: str) -> tuple [list[Document], list[float], list[fl
         print(f"Subquery {i}: {sq}")
 
 
-    results_by_subquery = [rerank(q, retrieve_direct(q)) for q in sub_queries]
+    results_by_subquery = []
+    for q in sub_queries:
+        search_q = rewrite_query(q)
+        results_by_subquery.append(rerank(search_q, retrieve_direct(search_q)))
 
     best_by_key: dict = {}          # chunk key -> (chunk, best score)
     subquery_top_scores = []
+    top_keys = []                   # each sub-question's best chunk
 
     for chunks, scores in results_by_subquery:
-        
+
         subquery_top_scores.append(max(scores) if scores else 0.0)
 
         for chunk, score in zip(chunks, scores):
@@ -77,9 +81,17 @@ def retrieve_multihop(query: str) -> tuple [list[Document], list[float], list[fl
             if key not in best_by_key or score > best_by_key[key][1]:
                 best_by_key[key] = (chunk, score)
 
-    
-    merged = sorted(best_by_key.values(), key=lambda pair: pair[1], reverse=True)
-    merged = merged[:MULTIHOP_MAX_CHUNKS]
+        if chunks:
+            top_keys.append((chunks[0].metadata.get("source_file"), chunks[0].metadata.get("chunk_id")))
+
+    # Keep every sub-question's best chunk first, then fill the rest by score.
+    keys_by_score = sorted(best_by_key, key=lambda k: best_by_key[k][1], reverse=True)
+    keep = []
+    for key in top_keys + keys_by_score:
+        if key not in keep and len(keep) < MULTIHOP_MAX_CHUNKS:
+            keep.append(key)
+
+    merged = sorted((best_by_key[k] for k in keep), key=lambda pair: pair[1], reverse=True)
 
     all_chunks = [chunk for chunk, _ in merged]
     all_scores = [score for _, score in merged]

@@ -12,6 +12,7 @@ from app.config import CONFIDENCE_THRESHOLD, MULTIHOP_CONFIDENCE_THRESHOLD
 
 _fake_retrieve_direct = types.ModuleType("app.nodes.retrieve_direct")
 _fake_retrieve_direct.retrieve_direct = MagicMock(name="retrieve_direct")
+_fake_retrieve_direct.rewrite_query = MagicMock(name="rewrite_query")
 sys.modules.setdefault("app.nodes.retrieve_direct", _fake_retrieve_direct)
 
 
@@ -204,6 +205,38 @@ def test_multihop_node_stores_documents_and_scores(monkeypatch):
     assert result["reranked_chunks"] == docs
     assert result["rerank_scores"] == expected_scores
     assert result["subquery_top_scores"] == expected_subquery_scores
+
+def test_multihop_keeps_one_chunk_per_subquery(monkeypatch):
+    """
+    Sub-questions 1 and 2 each find 5 strong chunks, sub-question 3 only a
+    weak one. Sorting by score alone would fill all 6 slots from 1 and 2;
+    sub-question 3's best chunk must still be kept.
+    """
+    def make_chunks(name, count):
+        return [Document(page_content=f"{name}{i}", metadata={"source_file": f"{name}.pdf", "chunk_id": i})
+                for i in range(count)]
+
+    results = {
+        "sub 1": (make_chunks("A", 5), [0.95, 0.94, 0.93, 0.92, 0.91]),
+        "sub 2": (make_chunks("B", 5), [0.90, 0.89, 0.88, 0.87, 0.86]),
+        "sub 3": (make_chunks("C", 1), [0.30]),
+    }
+
+    monkeypatch.setattr(
+        multihop_module, "_decompose_chain",
+        RunnableLambda(lambda _: types.SimpleNamespace(sub_queries=["sub 1", "sub 2", "sub 3"])),
+    )
+    monkeypatch.setattr(multihop_module, "rewrite_query", lambda q: q)
+    monkeypatch.setattr(multihop_module, "retrieve_direct", lambda q: q)
+    monkeypatch.setattr(multihop_module, "rerank", lambda q, chunks: results[chunks])
+
+    chunks, scores, subquery_top_scores = multihop_module.retrieve_multihop("compound question")
+
+    assert len(chunks) == 6
+    assert results["sub 3"][0][0] in chunks
+    assert scores == sorted(scores, reverse=True)
+    assert subquery_top_scores == [0.95, 0.90, 0.30]
+
 
 # --------------------------------------------------
 # TEST 6: Confidence gate generates for high scores
