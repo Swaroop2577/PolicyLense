@@ -94,18 +94,6 @@ def generate_answer(query: str, chunks: list[Document]) -> str:
     return DAGGER_CITATION.sub(r"[\1]", answer)
 
 
-CITATION = re.compile(r"【(\d+)(?:†[^】]*)?】")
-
-
-def generate_answer(query: str, chunks: list[Document]) -> str:
-    """
-    Generates a grounded answer from the query and its reranked chunks.
-    """
-    context = _format_context(chunks)
-    answer = _generation_chain.invoke({"query": query, "context": context})
-    return DAGGER_CITATION.sub(r"[\1]", answer)
-
-
 CITATION = re.compile(r"\[(\d+)\]")
 SOURCES_LINE = re.compile(r"^\W*sources\W*:.*$", re.IGNORECASE | re.MULTILINE)
 
