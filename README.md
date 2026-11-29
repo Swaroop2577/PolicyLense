@@ -77,10 +77,10 @@ The pipeline is a LangGraph `StateGraph`. Each box below is a node, and a line t
             │             ┌───────────────────────────┐   ┌───────────────────────────┐
             │             │       retrieve_hyde       │   │     retrieve_multihop     │
             │             │    write a hypothetical   │   │       split into 2-4      │
-            │             │       answer passage      │   │  sub-questions, retrieve  │
-            │             └─────────────┬─────────────┘   │    and rerank each one    │
-            │                           │                 └─────────────┬─────────────┘
-            └───────────────────────────┤                               │
+            │             │       answer passage      │   │    sub-questions, then    │
+            │             └─────────────┬─────────────┘   │   rewrite, retrieve and   │
+            │                           │                 │      rerank each one      │
+            └───────────────────────────┤                 └─────────────┬─────────────┘
                                         ▼                               │
                           ┌───────────────────────────┐                 │
                           │      retrieve_direct      │                 │
@@ -229,6 +229,7 @@ The passage is invented, so it's **never** used for BM25 keyword matching or for
             ▼                       ▼                       ▼
   ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐
   │   Sub-question 1  │   │   Sub-question 2  │   │   Sub-question N  │
+  │   rewrite query   │   │   rewrite query   │   │   rewrite query   │
   │  hybrid retrieval │   │  hybrid retrieval │   │  hybrid retrieval │
   │  + rerank, top 5  │   │  + rerank, top 5  │   │  + rerank, top 5  │
   └─────────┬─────────┘   └─────────┬─────────┘   └─────────┬─────────┘
@@ -242,8 +243,9 @@ The passage is invented, so it's **never** used for BM25 keyword matching or for
                                     │
                                     ▼
                 ┌───────────────────────────────────────┐
-                │    merge: drop duplicates, keep the   │
-                │       best score, sort, cap at 6      │
+                │   merge: drop duplicates, keep each   │
+                │  sub-question's best chunk, fill the  │
+                │        rest by score, cap at 6        │
                 └───────────────────┬───────────────────┘
                                     │
                                     ▼
@@ -252,8 +254,10 @@ The passage is invented, so it's **never** used for BM25 keyword matching or for
                 └───────────────────────────────────────┘
 ```
 
+- Each sub-question goes through the same **query rewriting** as a direct question, so the LLM's casual wording is turned into the documents' terms before searching.
 - Each sub-question is **reranked against its own wording before merging**. If the combined pool were reranked against the original compound question, one sub-topic could crowd out the other and silently drop half the answer.
 - Chunks returned by several sub-questions are **de-duplicated** by `(source_file, chunk_id)`. The LLM then never sees the same text twice under different citation numbers.
+- **Every sub-question keeps at least one chunk.** Each sub-question's best chunk is kept first, and the remaining slots are filled by score. Without this, a sub-question that matches strongly could take every slot and silently drop the other part of the answer.
 - The merged context is **capped** (`MULTIHOP_MAX_CHUNKS`) to keep it focused.
 - The **best score of each sub-question** is kept separately for the confidence gate. It's recorded before de-duplication, so a chunk shared by two sub-questions counts for both.
 
@@ -324,7 +328,11 @@ The LLM receives the top chunks as a numbered context block, for example `[1] (S
 After generation:
 
 - Any `【1†L1-L4】`-style citations the model sometimes produces are rewritten to `[1]`.
-- **Only the sources the answer actually cites** are kept. If the model cited nothing valid, all sources are kept, so the list is never empty.
+- **Citations are validated** without another model call:
+  - the model's own `Sources:` line is removed, so cited numbers come only from the answer text;
+  - citation numbers with no matching chunk, such as `[99]`, are removed;
+  - a new `Sources:` line is built from the citations that are left.
+- **Only the sources the answer actually cites** are returned. If the answer cites nothing valid, no sources are shown, so an uncited answer never looks document-backed.
 - Page numbers are converted from the PDF loader's 0-based index to the 1-based page a PDF viewer shows.
 
 ### 6. Grounding check
@@ -609,7 +617,7 @@ python main.py
 python -m pytest tests/test_rerank_nodes.py
 ```
 
-They cover reranking order and score alignment, metadata not being changed, multi-hop node outputs, and every confidence-gate branch (direct and multi-hop, high, low and missing scores).
+They cover reranking order and score alignment, metadata not being changed, multi-hop node outputs, every sub-question keeping at least one chunk, and every confidence-gate branch (direct and multi-hop, high, low and missing scores).
 
 **Node scripts.** Each pipeline stage can be run on its own against the real models (needs `GROQ_API_KEY`):
 
@@ -620,7 +628,7 @@ python -m tests.test_retrieval
 python -m tests.test_retrieve_multihop
 python -m tests.test_rerank
 python -m tests.test_confidence_gate
-python -m tests.test_generate        # also checks cited-only sources
+python -m tests.test_generate        # also checks citation numbers and the Sources line
 python -m tests.test_grounding_check # real answer passes, fabricated answer fails
 ```
 
@@ -668,6 +676,8 @@ Real issues found and fixed while building PolicyLense:
 | Sources listed chunks the answer never used | Every retrieved chunk was listed | Keep only chunks cited as `[n]` |
 | Casual questions missed the right text | Users' words differ from the documents' formal terms | LLM query rewriting before retrieval |
 | Every parallel multi-hop branch searched the last sub-question | Python late binding in a loop of lambdas | Retrieve each sub-question explicitly |
+| Multi-hop answers missed one part of the question | Keeping the top 6 by score let one strong sub-question take every slot | Keep each sub-question's best chunk first, then fill by score |
+| Answers could cite `[99]`, and uncited answers listed every chunk as a source | Citations weren't validated, and sources fell back to all chunks | Remove invalid numbers, rebuild the `Sources:` line, no fallback |
 
 ---
 
